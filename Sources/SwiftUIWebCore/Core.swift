@@ -1371,6 +1371,15 @@ private func _defaultSwiftUIWebCalendar() -> Calendar {
   static let absent = _EnvironmentStamp(hash: 0, unique: 0)
 }
 
+/// A trivial value an application's environment key holds, by its type and its bytes: what names it in a stamp
+/// (`EnvironmentValues.stamp(of:)`).
+struct _EnvironmentPlainValue: Hashable {
+  /// Larger values are stamped per write: copying their bytes on every write would cost more than the renders it saves.
+  static let largest = 64
+  let type: ObjectIdentifier
+  let bytes: [UInt8]
+}
+
 extension _EnvironmentStamp: Equatable {
   public static func == (lhs: _EnvironmentStamp, rhs: _EnvironmentStamp) -> Bool {
     lhs.hash == rhs.hash && lhs.unique == rhs.unique && lhs.object === rhs.object
@@ -1474,10 +1483,28 @@ public struct EnvironmentValues {
     }
     set {
       let id = _storedTypeID(key)
-      storage.set(newValue, for: id, stamp: EnvironmentValues.uniqueStamp())
+      storage.set(newValue, for: id, stamp: EnvironmentValues.stamp(of: newValue))
       _RuntimeMemoryMetrics.recordEnvironmentEntries(storage.count + objectStorage.count)
       _markEnvironmentMutation()
     }
+  }
+
+  /// The stamp of a value an application's key holds. SwiftUI tells an unchanged entry from a changed one by comparing the
+  /// values, bit by bit for a plain value: a value of a trivial type (numbers, `Bool`, an enum without payloads, a struct
+  /// of those) is stamped by its bytes, so a parent that renders again and sets the same value (a `GeometryReader` passing
+  /// the height on while only the width changes) does not render again every view that reads it. Bytes that differ (a
+  /// padding byte, `-0.0` against `0.0`) only cost a render; equal bytes are an equal value. Any other value gets a stamp
+  /// no other write shares, as before.
+  @inline(__always) private static func stamp<Value>(of value: Value) -> _EnvironmentStamp {
+    // Both conditions are constants of `Value`: what is compiled for each key is one of the two calls.
+    guard _isPOD(Value.self), MemoryLayout<Value>.size <= _EnvironmentPlainValue.largest else { return uniqueStamp() }
+    return withUnsafeBytes(of: value) { plainStamp(type: _storedTypeID(Value.self), bytes: $0) }
+  }
+
+  /// The stamp of a plain value by its type and bytes. Not generic, so it is compiled once and not for every key.
+  @inline(never) private static func plainStamp(type: ObjectIdentifier, bytes: UnsafeRawBufferPointer) -> _EnvironmentStamp {
+    let plain = _EnvironmentPlainValue(type: type, bytes: Array(bytes))
+    return _EnvironmentStamp(hash: plain.hashValue, unique: UInt64(_memoDistinctIDNumber(plain)))
   }
 
   /// The same entry for a `Hashable` value, which is stamped with its hash (see `_EnvironmentStamp`). Internal:
