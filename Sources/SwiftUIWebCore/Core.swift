@@ -387,16 +387,18 @@ func _describedRenderer(_ render: @escaping @MainActor (_RenderContext) -> _Rend
   /// same type with the same inputs (`_AnyViewRenderer.hasSameInputs(as:)`), which is asked only when there is a memo at
   /// `path`. A renderer and not a closure: given a closure, the optimizer copies this whole function for each view type.
   func _reusedView(at path: _FiberPath, context: _RenderContext, candidate: _AnyViewRenderer) -> _RenderNode? {
-    guard let memo = viewMemos[path], let holder = viewMemoValues[path], candidate.hasSameInputs(as: holder) else { return nil }
+    guard let memo = viewMemos[path], let holder = viewMemoValues[path] else { _ViewReuse.outcomes[1] &+= 1; return nil }
+    guard candidate.hasSameInputs(as: holder) else { _ViewReuse.outcomes[2] &+= 1; return nil }
     // A GeometryReader below has been drawn for a new size since (`StateStore._forgetViews(above:)`): what was remembered
     // holds its old drawing, and an owner's own render does not always tell (a custom Layout renders its subviews again to
     // measure them, under other owners). Food Truck's tiles kept donuts drawn for 23 points in 155-point boxes.
     let stateStore = context.stateStore
     if !stateStore._staleViewPaths.isEmpty, stateStore._staleViewPaths.remove(path) != nil {
       viewMemos.removeValue(forKey: path)
+      _ViewReuse.outcomes[3] &+= 1
       return nil
     }
-    for read in memo.reads where context.environment._stamp(for: read.key) != read.stamp { return nil }
+    for read in memo.reads where context.environment._stamp(for: read.key) != read.stamp { _ViewReuse.outcomes[4] &+= 1; return nil }
     let remembered = memo.node
     var owners = Set<UInt64>()
     var pending = [remembered]
@@ -408,20 +410,24 @@ func _describedRenderer(_ render: @escaping @MainActor (_RenderContext) -> _Rend
     for token in owners {
       guard entries[token] != nil || pooledEntries[token] != nil else {
         viewMemos.removeValue(forKey: path)
+        _ViewReuse.outcomes[5] &+= 1
         return nil
       }
-      if store._ownerIsDirty(token) { return nil }
+      if store._ownerIsDirty(token) { _ViewReuse.outcomes[5] &+= 1; return nil }
       if let rendered = ownRenders[token], rendered > memo.since {
         viewMemos.removeValue(forKey: path)
+        _ViewReuse.outcomes[5] &+= 1
         return nil
       }
     }
     let tokens = Array(owners)
-    guard let copy = remembered._reuseSnapshot() else { return nil }
+    guard let copy = remembered._reuseSnapshot() else { _ViewReuse.outcomes[7] &+= 1; return nil }
     guard _claim(tokens) else {
       viewMemos.removeValue(forKey: path)
+      _ViewReuse.outcomes[7] &+= 1
       return nil
     }
+    _ViewReuse.outcomes[0] &+= 1
     store._keepOwnerReads(tokens)
     // An enclosing view depends on what this one read, though it was not read again.
     EnvironmentValues._readRecorder?.merge(memo.reads)
@@ -1100,7 +1106,7 @@ public nonisolated struct AnyView: View {
       enclosing?.merge(recorder)
       if !recorder.untracked, let snapshot = node._reuseSnapshot() {
         renderer.rememberRender(snapshot, reads: recorder.reads, at: path, since: since, registry: registry)
-      }
+      } else if recorder.untracked { _ViewReuse.outcomes[6] &+= 1 }
       return node
     }
     let renderer = self.renderer
@@ -1110,7 +1116,7 @@ public nonisolated struct AnyView: View {
       enclosing?.merge(recorder)
       if !recorder.untracked, let node = snapshot.node {
         renderer.rememberRender(node, reads: recorder.reads, at: path, since: since, registry: registry)
-      }
+      } else if recorder.untracked { _ViewReuse.outcomes[6] &+= 1 }
     }
     return node
   }
@@ -1368,12 +1374,19 @@ private func _defaultSwiftUIWebCalendar() -> Calendar {
   var hash: Int
   var unique: UInt64
   var object: AnyObject? = nil
+  /// The bytes of a plain value an application's key holds (`EnvironmentValues.stamp(of:)`): the stamp is the value
+  /// itself, so it needs no table and no number that could change. Stamps are compared for one key, so for one type. A
+  /// stamp with bytes is never equal to one without (`absent`, or a stamp per write), even when the bytes are zeros.
+  var bytes: [UInt8]? = nil
   static let absent = _EnvironmentStamp(hash: 0, unique: 0)
+  /// Larger plain values are stamped per write: copying their bytes on every write would cost more than the renders it
+  /// saves.
+  static let largestPlainValue = 64
 }
 
 extension _EnvironmentStamp: Equatable {
   public static func == (lhs: _EnvironmentStamp, rhs: _EnvironmentStamp) -> Bool {
-    lhs.hash == rhs.hash && lhs.unique == rhs.unique && lhs.object === rhs.object
+    lhs.hash == rhs.hash && lhs.unique == rhs.unique && lhs.object === rhs.object && lhs.bytes == rhs.bytes
   }
 }
 
@@ -1474,10 +1487,27 @@ public struct EnvironmentValues {
     }
     set {
       let id = _storedTypeID(key)
-      storage.set(newValue, for: id, stamp: EnvironmentValues.uniqueStamp())
+      storage.set(newValue, for: id, stamp: EnvironmentValues.stamp(of: newValue))
       _RuntimeMemoryMetrics.recordEnvironmentEntries(storage.count + objectStorage.count)
       _markEnvironmentMutation()
     }
+  }
+
+  /// The stamp of a value an application's key holds. SwiftUI tells an unchanged entry from a changed one by comparing the
+  /// values, bit by bit for a plain value: a value of a trivial type (numbers, `Bool`, an enum without payloads, a struct
+  /// of those) is stamped by its bytes, so a parent that renders again and sets the same value (a `GeometryReader` passing
+  /// the height on while only the width changes) does not render again every view that reads it. Bytes that differ (a
+  /// padding byte, `-0.0` against `0.0`) only cost a render; equal bytes are an equal value. Any other value gets a stamp
+  /// no other write shares, as before.
+  @inline(__always) private static func stamp<Value>(of value: Value) -> _EnvironmentStamp {
+    // Both conditions are constants of `Value`: what is compiled for each key is one of the two calls.
+    guard _isPOD(Value.self), MemoryLayout<Value>.size <= _EnvironmentStamp.largestPlainValue else { return uniqueStamp() }
+    return withUnsafeBytes(of: value) { plainStamp(bytes: $0) }
+  }
+
+  /// The stamp of a plain value: its bytes. Not generic, so it is compiled once and not for every key.
+  @inline(never) private static func plainStamp(bytes: UnsafeRawBufferPointer) -> _EnvironmentStamp {
+    _EnvironmentStamp(hash: 0, unique: 0, bytes: Array(bytes))
   }
 
   /// The same entry for a `Hashable` value, which is stamped with its hash (see `_EnvironmentStamp`). Internal:

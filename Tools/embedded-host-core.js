@@ -209,7 +209,7 @@ export function createHostCore({ post: send, scope, canMigrate: mayMigrate = fal
     if (secure.length) message.secure = readSecureValues(secure);
     if (diagnostics && callTiming) { message.timing = { ...callTiming, posted: epochNow() }; callTiming = null; }
     if (diagnostics && typeof exports.embedded_browser_fiber_metric === 'function') {
-      message.fiber = Array.from({ length: 50 }, (_, index) => Number(exports.embedded_browser_fiber_metric(index)));
+      message.fiber = Array.from({ length: 61 }, (_, index) => Number(exports.embedded_browser_fiber_metric(index)));
     }
     post(message, [html.buffer]);
   }

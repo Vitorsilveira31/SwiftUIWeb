@@ -219,6 +219,10 @@ package struct _LazyCollectionInfo {
   public fileprivate(set) var staticTemplateReuses = 0
   /// Subtrees an `EquatableView` handed back unchanged, which reconciliation did not walk.
   public fileprivate(set) var equatableSubtreesReused = 0
+  /// Renders whose pass wrote a node a Fiber already held (`_RenderNode.sealedWrites`): reconciliation then does not
+  /// take the identity shortcut for a node handed back as it was, so that node's subtree is walked. Retained subtrees
+  /// and matching static templates are still skipped.
+  public fileprivate(set) var rendersWithSealedWrites = 0
   /// Number of compact semantic mutation records emitted by the reconciler.
   public fileprivate(set) var packedMutationRecords = 0
   /// Six-word record storage plus side-table words prepared for the browser
@@ -605,7 +609,10 @@ package final class FiberTree {
   /// reconcile's own writes (the handlers it moves onto the node it keeps) do not count.
   private var sealedWritesAtRender = 0
   private var renderWroteSealedNodes = false
-  private func noteRenderEnded() { renderWroteSealedNodes = _RenderNode.sealedWrites != sealedWritesAtRender }
+  private func noteRenderEnded() {
+    renderWroteSealedNodes = _RenderNode.sealedWrites != sealedWritesAtRender
+    if renderWroteSealedNodes { metrics.rendersWithSealedWrites += 1 }
+  }
   /// The tokens Fibers gave up while a pass reconciled (`updateFiber`); nil outside one.
   private var givenUpOwnerTokens: [UInt64]?
   private var ownerPathsByToken: [UInt64: _FiberPath] = .init()

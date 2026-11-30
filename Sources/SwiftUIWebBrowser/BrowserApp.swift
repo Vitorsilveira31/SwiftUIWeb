@@ -1653,6 +1653,10 @@ public extension BrowserAppLauncher {
     case 34: value = metrics.publishedObservationOwnerPathRemaps
     case 35...39: value = Int(_embeddedPublishPhaseMicroseconds[Int(index) - 35])
     case 40...49: value = Int(clamping: _embeddedPublishCounters[Int(index) - 40])
+    case 50: value = metrics.equatableSubtreesReused
+    case 51: value = metrics.rendersWithSealedWrites
+    case 52: value = _RenderNode.sealedWrites
+    case 53...60: value = _ViewReuse.outcomes[Int(index) - 53]
     default: value = 0
     }
     return UInt32(clamping: value)

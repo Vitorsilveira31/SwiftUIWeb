@@ -9,6 +9,25 @@ before/after comparison.
 
 ## Unreleased
 
+### An environment value set again unchanged no longer renders its readers again
+
+- **A plain value in an application's environment key is compared by its bytes, as SwiftUI does.** A key of the application
+  (an `EnvironmentKey` with a computed property on `EnvironmentValues`) got a new stamp on every write, so a parent that rendered
+  again and set the same value (a `GeometryReader` passing the window's height on while only its width changed, a permission
+  set that did not change) rendered again every view that read it. A value of a trivial type (numbers, `Bool`, an enum without
+  payloads, a struct of those, up to 64 bytes) now keeps its stamp while its bytes are the same, and a view that read it and
+  whose inputs did not change is reused. Any other value (a `String`, an array, a struct holding a closure or an object) is
+  stamped per write, as before.
+- **What to know.** The comparison is of the value, not of what it points to, as SwiftUI's is and as a view's own inputs
+  are already compared (`_swiftUIWebSame`): a plain value that is a handle into storage the views do not observe (an
+  `UnsafeMutablePointer`, an index into a buffer changed elsewhere) and is set again with the same bits does not render its
+  readers again. Keep such data in state or an `@Observable` model, or put a version number beside the handle.
+- **What to change.** Only a screen that relies on setting the same handle again to show new contents of what it points to:
+  it reads that data from state or an `@Observable` model, or a version number beside the handle. A screen that derives its
+  layout from the window size renders less when it reads a
+  plain value that changes only at its breakpoints (a struct of `Bool`s, an enum) instead of the width itself: views that read
+  only the breakpoints are then not rendered again on every pixel of a resize.
+
 ### A browser package can be a URL dependency
 
 - **A remote package that depends on SwiftUIWeb is lowered like a local one.** The launcher lowered only local packages,
