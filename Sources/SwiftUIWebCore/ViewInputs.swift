@@ -12,5 +12,5 @@
   /// Why renders of views that compare their inputs were or were not reused, for diagnostics (`fiber_metric` 53...60):
   /// reused, no memo, other inputs, a GeometryReader drew since, an environment entry changed, an owner inside changed,
   /// the render was not remembered (it handed something to an ancestor), the snapshot or the claim failed.
-  public static var outcomes = [Int](repeating: 0, count: 8)
+  public internal(set) static var outcomes = [Int](repeating: 0, count: 8)
 }

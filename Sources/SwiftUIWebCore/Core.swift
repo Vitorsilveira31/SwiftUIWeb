@@ -1116,7 +1116,7 @@ public nonisolated struct AnyView: View {
       enclosing?.merge(recorder)
       if !recorder.untracked, let node = snapshot.node {
         renderer.rememberRender(node, reads: recorder.reads, at: path, since: since, registry: registry)
-      }
+      } else if recorder.untracked { _ViewReuse.outcomes[6] &+= 1 }
     }
     return node
   }

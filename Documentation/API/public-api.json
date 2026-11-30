@@ -20594,13 +20594,13 @@
     {
       "target": "SwiftUIWebCore",
       "file": "Sources/SwiftUIWebCore/ViewInputs.swift",
-      "signature": "public static var enabled",
+      "signature": "public internal(set) static var outcomes",
       "availability": []
     },
     {
       "target": "SwiftUIWebCore",
       "file": "Sources/SwiftUIWebCore/ViewInputs.swift",
-      "signature": "public static var outcomes",
+      "signature": "public static var enabled",
       "availability": []
     },
     {
