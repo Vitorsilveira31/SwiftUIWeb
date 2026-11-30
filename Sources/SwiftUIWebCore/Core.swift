@@ -387,16 +387,18 @@ func _describedRenderer(_ render: @escaping @MainActor (_RenderContext) -> _Rend
   /// same type with the same inputs (`_AnyViewRenderer.hasSameInputs(as:)`), which is asked only when there is a memo at
   /// `path`. A renderer and not a closure: given a closure, the optimizer copies this whole function for each view type.
   func _reusedView(at path: _FiberPath, context: _RenderContext, candidate: _AnyViewRenderer) -> _RenderNode? {
-    guard let memo = viewMemos[path], let holder = viewMemoValues[path], candidate.hasSameInputs(as: holder) else { return nil }
+    guard let memo = viewMemos[path], let holder = viewMemoValues[path] else { _ViewReuse.outcomes[1] &+= 1; return nil }
+    guard candidate.hasSameInputs(as: holder) else { _ViewReuse.outcomes[2] &+= 1; return nil }
     // A GeometryReader below has been drawn for a new size since (`StateStore._forgetViews(above:)`): what was remembered
     // holds its old drawing, and an owner's own render does not always tell (a custom Layout renders its subviews again to
     // measure them, under other owners). Food Truck's tiles kept donuts drawn for 23 points in 155-point boxes.
     let stateStore = context.stateStore
     if !stateStore._staleViewPaths.isEmpty, stateStore._staleViewPaths.remove(path) != nil {
       viewMemos.removeValue(forKey: path)
+      _ViewReuse.outcomes[3] &+= 1
       return nil
     }
-    for read in memo.reads where context.environment._stamp(for: read.key) != read.stamp { return nil }
+    for read in memo.reads where context.environment._stamp(for: read.key) != read.stamp { _ViewReuse.outcomes[4] &+= 1; return nil }
     let remembered = memo.node
     var owners = Set<UInt64>()
     var pending = [remembered]
@@ -408,20 +410,24 @@ func _describedRenderer(_ render: @escaping @MainActor (_RenderContext) -> _Rend
     for token in owners {
       guard entries[token] != nil || pooledEntries[token] != nil else {
         viewMemos.removeValue(forKey: path)
+        _ViewReuse.outcomes[5] &+= 1
         return nil
       }
-      if store._ownerIsDirty(token) { return nil }
+      if store._ownerIsDirty(token) { _ViewReuse.outcomes[5] &+= 1; return nil }
       if let rendered = ownRenders[token], rendered > memo.since {
         viewMemos.removeValue(forKey: path)
+        _ViewReuse.outcomes[5] &+= 1
         return nil
       }
     }
     let tokens = Array(owners)
-    guard let copy = remembered._reuseSnapshot() else { return nil }
+    guard let copy = remembered._reuseSnapshot() else { _ViewReuse.outcomes[7] &+= 1; return nil }
     guard _claim(tokens) else {
       viewMemos.removeValue(forKey: path)
+      _ViewReuse.outcomes[7] &+= 1
       return nil
     }
+    _ViewReuse.outcomes[0] &+= 1
     store._keepOwnerReads(tokens)
     // An enclosing view depends on what this one read, though it was not read again.
     EnvironmentValues._readRecorder?.merge(memo.reads)
@@ -1100,7 +1106,7 @@ public nonisolated struct AnyView: View {
       enclosing?.merge(recorder)
       if !recorder.untracked, let snapshot = node._reuseSnapshot() {
         renderer.rememberRender(snapshot, reads: recorder.reads, at: path, since: since, registry: registry)
-      }
+      } else if recorder.untracked { _ViewReuse.outcomes[6] &+= 1 }
       return node
     }
     let renderer = self.renderer
