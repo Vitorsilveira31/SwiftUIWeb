@@ -22,7 +22,9 @@ before/after comparison.
   are already compared (`_swiftUIWebSame`): a plain value that is a handle into storage the views do not observe (an
   `UnsafeMutablePointer`, an index into a buffer changed elsewhere) and is set again with the same bits does not render its
   readers again. Keep such data in state or an `@Observable` model, or put a version number beside the handle.
-- **What to change.** Nothing is required. A screen that derives its layout from the window size renders less when it reads a
+- **What to change.** Only a screen that relies on setting the same handle again to show new contents of what it points to:
+  it reads that data from state or an `@Observable` model, or a version number beside the handle. A screen that derives its
+  layout from the window size renders less when it reads a
   plain value that changes only at its breakpoints (a struct of `Bool`s, an enum) instead of the width itself: views that read
   only the breakpoints are then not rendered again on every pixel of a resize.
 
