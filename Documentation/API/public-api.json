@@ -20599,6 +20599,12 @@
     },
     {
       "target": "SwiftUIWebCore",
+      "file": "Sources/SwiftUIWebCore/ViewInputs.swift",
+      "signature": "public static var outcomes",
+      "availability": []
+    },
+    {
+      "target": "SwiftUIWebCore",
       "file": "Sources/SwiftUIWebCore/Views.swift",
       "signature": "public enum AsyncImagePhase",
       "availability": []
@@ -31055,6 +31061,12 @@
       "target": "SwiftUIWebFiber",
       "file": "Sources/SwiftUIWebFiber/Fiber.swift",
       "signature": "public fileprivate(set) var renderNodeAllocations",
+      "availability": []
+    },
+    {
+      "target": "SwiftUIWebFiber",
+      "file": "Sources/SwiftUIWebFiber/Fiber.swift",
+      "signature": "public fileprivate(set) var rendersWithSealedWrites",
       "availability": []
     },
     {
