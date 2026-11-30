@@ -1374,21 +1374,19 @@ private func _defaultSwiftUIWebCalendar() -> Calendar {
   var hash: Int
   var unique: UInt64
   var object: AnyObject? = nil
+  /// The bytes of a plain value an application's key holds (`EnvironmentValues.stamp(of:)`): the stamp is the value
+  /// itself, so it needs no table and no number that could change. Stamps are compared for one key, so for one type. A
+  /// stamp with bytes is never equal to one without (`absent`, or a stamp per write), even when the bytes are zeros.
+  var bytes: [UInt8]? = nil
   static let absent = _EnvironmentStamp(hash: 0, unique: 0)
-}
-
-/// A trivial value an application's environment key holds, by its type and its bytes: what names it in a stamp
-/// (`EnvironmentValues.stamp(of:)`).
-struct _EnvironmentPlainValue: Hashable {
-  /// Larger values are stamped per write: copying their bytes on every write would cost more than the renders it saves.
-  static let largest = 64
-  let type: ObjectIdentifier
-  let bytes: [UInt8]
+  /// Larger plain values are stamped per write: copying their bytes on every write would cost more than the renders it
+  /// saves.
+  static let largestPlainValue = 64
 }
 
 extension _EnvironmentStamp: Equatable {
   public static func == (lhs: _EnvironmentStamp, rhs: _EnvironmentStamp) -> Bool {
-    lhs.hash == rhs.hash && lhs.unique == rhs.unique && lhs.object === rhs.object
+    lhs.hash == rhs.hash && lhs.unique == rhs.unique && lhs.object === rhs.object && lhs.bytes == rhs.bytes
   }
 }
 
@@ -1503,14 +1501,13 @@ public struct EnvironmentValues {
   /// no other write shares, as before.
   @inline(__always) private static func stamp<Value>(of value: Value) -> _EnvironmentStamp {
     // Both conditions are constants of `Value`: what is compiled for each key is one of the two calls.
-    guard _isPOD(Value.self), MemoryLayout<Value>.size <= _EnvironmentPlainValue.largest else { return uniqueStamp() }
-    return withUnsafeBytes(of: value) { plainStamp(type: _storedTypeID(Value.self), bytes: $0) }
+    guard _isPOD(Value.self), MemoryLayout<Value>.size <= _EnvironmentStamp.largestPlainValue else { return uniqueStamp() }
+    return withUnsafeBytes(of: value) { plainStamp(bytes: $0) }
   }
 
-  /// The stamp of a plain value by its type and bytes. Not generic, so it is compiled once and not for every key.
-  @inline(never) private static func plainStamp(type: ObjectIdentifier, bytes: UnsafeRawBufferPointer) -> _EnvironmentStamp {
-    let plain = _EnvironmentPlainValue(type: type, bytes: Array(bytes))
-    return _EnvironmentStamp(hash: plain.hashValue, unique: UInt64(_memoDistinctIDNumber(plain)))
+  /// The stamp of a plain value: its bytes. Not generic, so it is compiled once and not for every key.
+  @inline(never) private static func plainStamp(bytes: UnsafeRawBufferPointer) -> _EnvironmentStamp {
+    _EnvironmentStamp(hash: 0, unique: 0, bytes: Array(bytes))
   }
 
   /// The same entry for a `Hashable` value, which is stamped with its hash (see `_EnvironmentStamp`). Internal:

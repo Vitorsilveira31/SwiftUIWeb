@@ -18,6 +18,10 @@ struct EnvironmentPlainValueReuseTests {
 
   enum SizeKey: EnvironmentKey { static let defaultValue = Size(width: 0, height: 0) }
   enum CaptionKey: EnvironmentKey { static let defaultValue = Caption(text: "") }
+  struct Offset { var value: Double }
+  enum OffsetKey: EnvironmentKey { static let defaultValue = Offset(value: 0) }
+  struct Flag { var on: Bool }
+  enum FlagKey: EnvironmentKey { static let defaultValue = Flag(on: true) }
 
   final class Log { var bodies = 0 }
 
@@ -93,6 +97,30 @@ struct EnvironmentPlainValueReuseTests {
     var other = first
     other[SizeKey.self] = Size(width: 1, height: 3)
     #expect(other._stamp(for: id) != first._stamp(for: id))
+  }
+
+  /// The stamp is the value's bytes: many other plain values written in between (more than any table of numbers keeps)
+  /// do not change it.
+  @Test
+  func anUnchangedPlainValueKeepsItsStampAfterManyOtherValues() {
+    let id = _storedTypeID(SizeKey.self)
+    var first = EnvironmentValues()
+    first[SizeKey.self] = Size(width: 1, height: 2)
+    var other = EnvironmentValues()
+    for index in 0..<5_000 { other[OffsetKey.self] = Offset(value: Double(index)) }
+    var again = EnvironmentValues()
+    again[SizeKey.self] = Size(width: 1, height: 2)
+    #expect(again._stamp(for: id) == first._stamp(for: id))
+  }
+
+  /// A plain value whose bytes are zeros (`false`) is a value, not the absence of one: a view that read the default is
+  /// rendered again once the value is set.
+  @Test
+  func aPlainValueOfZerosIsNotTheAbsentValue() {
+    let id = _storedTypeID(FlagKey.self)
+    var set = EnvironmentValues()
+    set[FlagKey.self] = Flag(on: false)
+    #expect(set._stamp(for: id) != EnvironmentValues()._stamp(for: id))
   }
 
   @Test

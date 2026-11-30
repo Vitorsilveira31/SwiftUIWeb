@@ -219,8 +219,9 @@ package struct _LazyCollectionInfo {
   public fileprivate(set) var staticTemplateReuses = 0
   /// Subtrees an `EquatableView` handed back unchanged, which reconciliation did not walk.
   public fileprivate(set) var equatableSubtreesReused = 0
-  /// Renders whose pass wrote a node a Fiber already held (`_RenderNode.sealedWrites`): reconciliation then walks every
-  /// subtree, the unchanged ones included, instead of skipping those handed back as they were.
+  /// Renders whose pass wrote a node a Fiber already held (`_RenderNode.sealedWrites`): reconciliation then does not
+  /// take the identity shortcut for a node handed back as it was, so that node's subtree is walked. Retained subtrees
+  /// and matching static templates are still skipped.
   public fileprivate(set) var rendersWithSealedWrites = 0
   /// Number of compact semantic mutation records emitted by the reconciler.
   public fileprivate(set) var packedMutationRecords = 0
