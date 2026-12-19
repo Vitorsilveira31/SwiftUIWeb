@@ -6,7 +6,7 @@
       "name": "swiftuiweb-browser-tooling",
       "devDependencies": {
         "@playwright/test": "1.65.1",
-        "shaka-player": "5.3.5",
+        "shaka-player": "5.3.8",
       },
     },
   },
@@ -17,6 +17,6 @@
 
     "playwright-core": ["playwright-core@1.65.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw=="],
 
-    "shaka-player": ["shaka-player@5.3.5", "", {}, "sha512-43XebYhJ8vBCDJS5bL3rQDZs+BKfTXFcJRYua5pro6LwnQ+v/zwtzXyPAlce62lqVVffA0/oGwdTamBowHUsLQ=="],
+    "shaka-player": ["shaka-player@5.3.8", "", {}, "sha512-P+6ypXX+xNJYLEB4JdZuivqnqwxkTqZ4y+LM5UoUr9Yam1t/P9OC0/aMA0o3xWwNFLXbu6Y0NkDbbs/+Tb3I2w=="],
   }
 }
